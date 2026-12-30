@@ -1,15 +1,20 @@
 package com.abbyssarion.bedrockrootmanager.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abbyssarion.bedrockrootmanager.backup.BackupEntry
 import com.abbyssarion.bedrockrootmanager.backup.BackupManager
 import com.abbyssarion.bedrockrootmanager.backup.DailyBackupScheduler
+import com.abbyssarion.bedrockrootmanager.backup.WorldImporter
 import com.abbyssarion.bedrockrootmanager.chroot.ChrootManager
 import com.abbyssarion.bedrockrootmanager.config.BedrockServerProperties
 import com.abbyssarion.bedrockrootmanager.config.ServerPropertiesManager
+import com.abbyssarion.bedrockrootmanager.core.RootShell
 import com.abbyssarion.bedrockrootmanager.data.PreferencesManager
+import com.abbyssarion.bedrockrootmanager.files.ServerFileItem
+import com.abbyssarion.bedrockrootmanager.files.ServerFileManager
 import com.abbyssarion.bedrockrootmanager.installer.SetupWizardManager
 import com.abbyssarion.bedrockrootmanager.installer.StepStatus
 import com.abbyssarion.bedrockrootmanager.installer.WizardStepId
@@ -41,6 +46,13 @@ enum class MainTab(val title: String) {
     PROPERTIES("Ajustes"),
     MAINTENANCE("Mantenimiento")
 }
+
+data class EditingFileState(
+    val relativePath: String,
+    val fileName: String,
+    val content: String,
+    val isSaving: Boolean = false
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -126,6 +138,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeMounts = MutableStateFlow<List<String>>(emptyList())
     val activeMounts: StateFlow<List<String>> = _activeMounts.asStateFlow()
 
+    // Explorador de archivos restringido a /opt/bedrock
+    private val _fileExplorerPath = MutableStateFlow("")
+    val fileExplorerPath: StateFlow<String> = _fileExplorerPath.asStateFlow()
+
+    private val _fileExplorerItems = MutableStateFlow<List<ServerFileItem>>(emptyList())
+    val fileExplorerItems: StateFlow<List<ServerFileItem>> = _fileExplorerItems.asStateFlow()
+
+    private val _fileExplorerError = MutableStateFlow<String?>(null)
+    val fileExplorerError: StateFlow<String?> = _fileExplorerError.asStateFlow()
+
+    private val _fileExplorerLoading = MutableStateFlow(false)
+    val fileExplorerLoading: StateFlow<Boolean> = _fileExplorerLoading.asStateFlow()
+
+    private val _editingFile = MutableStateFlow<EditingFileState?>(null)
+    val editingFile: StateFlow<EditingFileState?> = _editingFile.asStateFlow()
+
     // Mensajes Snackbar
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -133,10 +161,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var consolePollJob: Job? = null
 
     init {
-        startMetricsAndStatusPolling()
-        verifyWizardInstallationState()
-        loadServerProperties()
-        refreshBackupsAndMounts()
+        viewModelScope.launch(Dispatchers.IO) {
+            // Solicitud inicial con `su -c id` para disparar la ventana de Magisk/KernelSU antes de `su -mm`
+            RootShell.requestInitialRootAccess()
+            startMetricsAndStatusPolling()
+            verifyWizardInstallationState()
+            loadServerProperties()
+            refreshBackupsAndMounts()
+            refreshFileExplorer("")
+        }
     }
 
     fun consumeSnackbar() {
@@ -158,6 +191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             MainTab.MAINTENANCE -> {
                 stopConsolePolling()
                 refreshBackupsAndMounts()
+                refreshFileExplorer(_fileExplorerPath.value)
             }
             MainTab.DASHBOARD -> {
                 stopConsolePolling()
@@ -613,10 +647,172 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _wizardSteps.value = WizardStepId.entries.map { WizardStepState(id = it) }
                 ServerRuntimeState.updateServerState(ServerRunState.STOPPED, "Entorno eliminado")
                 ServerRuntimeState.updatePlayitStatus(PlayitStatus(isRunning = false))
+                _fileExplorerPath.value = ""
+                _fileExplorerItems.value = emptyList()
                 showMessage("Entorno eliminado de forma segura. Abriendo asistente...")
                 _showWizard.value = true
             } else {
                 showMessage(res.exceptionOrNull()?.message ?: "Eliminación abortada por seguridad")
+            }
+            _isMaintenanceBusy.value = false
+        }
+    }
+
+    // ==================== IMPORTAR MUNDO EXISTENTE ====================
+
+    fun importWorldFromUri(
+        uri: Uri,
+        worldName: String,
+        updateServerProperties: Boolean
+    ) {
+        if (_isMaintenanceBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMaintenanceBusy.value = true
+            _maintenanceLogs.value = listOf("Iniciando importación de mundo existente...")
+            val res = WorldImporter.importWorld(
+                context = appContext,
+                uri = uri,
+                desiredWorldName = worldName,
+                updateServerProperties = updateServerProperties,
+                prefs = prefs,
+                onLog = ::appendMaintenanceLog
+            )
+            if (res.isSuccess) {
+                val info = res.getOrThrow()
+                if (info.serverPropertiesUpdated) {
+                    loadServerProperties()
+                }
+                refreshFileExplorer(_fileExplorerPath.value)
+                syncServerAndPlayitInternal()
+                val propNote = if (info.serverPropertiesUpdated) {
+                    " y level-name actualizado en server.properties"
+                } else {
+                    ""
+                }
+                showMessage("Mundo '${info.worldName}' importado$propNote.")
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "Error al importar el mundo")
+            }
+            _isMaintenanceBusy.value = false
+        }
+    }
+
+    // ==================== EXPLORADOR DE ARCHIVOS (/opt/bedrock) ====================
+
+    fun refreshFileExplorer(relativePath: String = _fileExplorerPath.value) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _fileExplorerLoading.value = true
+            val safeRel = runCatching { ServerFileManager.resolveSandboxedPath(relativePath).first }
+                .getOrDefault("")
+            val res = ServerFileManager.listDirectory(safeRel)
+            if (res.isSuccess) {
+                _fileExplorerPath.value = safeRel
+                _fileExplorerItems.value = res.getOrThrow()
+                _fileExplorerError.value = null
+            } else {
+                _fileExplorerError.value = res.exceptionOrNull()?.message ?: "Error listando archivos"
+            }
+            _fileExplorerLoading.value = false
+        }
+    }
+
+    fun openFileExplorerDir(relativePath: String) {
+        refreshFileExplorer(relativePath)
+    }
+
+    fun navigateUpFileExplorer() {
+        val current = _fileExplorerPath.value
+        if (current.isEmpty()) return
+        val parent = ServerFileManager.getParentRelativePath(current)
+        refreshFileExplorer(parent)
+    }
+
+    fun openTextFileForEditing(item: ServerFileItem) {
+        if (item.isDirectory) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = ServerFileManager.readTextFile(item.relativePath)
+            if (res.isSuccess) {
+                _editingFile.value = EditingFileState(
+                    relativePath = item.relativePath,
+                    fileName = item.name,
+                    content = res.getOrThrow()
+                )
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "No se pudo abrir el archivo")
+            }
+        }
+    }
+
+    fun updateEditingFileContent(newContent: String) {
+        _editingFile.update { it?.copy(content = newContent) }
+    }
+
+    fun dismissEditingFile() {
+        _editingFile.value = null
+    }
+
+    fun saveEditingFile() {
+        val current = _editingFile.value ?: return
+        if (current.isSaving) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _editingFile.update { it?.copy(isSaving = true) }
+            val res = ServerFileManager.writeTextFile(current.relativePath, current.content)
+            if (res.isSuccess) {
+                _editingFile.value = null
+                if (current.relativePath == "server.properties") {
+                    loadServerProperties()
+                }
+                refreshFileExplorer(_fileExplorerPath.value)
+                showMessage("Archivo guardado: ${current.fileName}")
+            } else {
+                _editingFile.update { it?.copy(isSaving = false) }
+                showMessage(res.exceptionOrNull()?.message ?: "Error guardando ${current.fileName}")
+            }
+        }
+    }
+
+    fun uploadFileToCurrentDir(uri: Uri) {
+        if (_isMaintenanceBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMaintenanceBusy.value = true
+            val targetDir = _fileExplorerPath.value
+            val res = ServerFileManager.uploadFileFromUri(appContext, uri, targetDir)
+            if (res.isSuccess) {
+                val uploadedName = res.getOrThrow()
+                refreshFileExplorer(targetDir)
+                showMessage("Archivo subido a /opt/bedrock${if (targetDir.isEmpty()) "" else "/$targetDir"}: $uploadedName")
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "Error subiendo archivo")
+            }
+            _isMaintenanceBusy.value = false
+        }
+    }
+
+    fun renameServerFile(item: ServerFileItem, newName: String) {
+        if (_isMaintenanceBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMaintenanceBusy.value = true
+            val res = ServerFileManager.renameEntry(item.relativePath, newName)
+            if (res.isSuccess) {
+                refreshFileExplorer(_fileExplorerPath.value)
+                showMessage("Renombrado a: ${res.getOrThrow()}")
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "No se pudo renombrar")
+            }
+            _isMaintenanceBusy.value = false
+        }
+    }
+
+    fun deleteServerFile(item: ServerFileItem) {
+        if (_isMaintenanceBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMaintenanceBusy.value = true
+            val res = ServerFileManager.deleteEntry(item.relativePath)
+            if (res.isSuccess) {
+                refreshFileExplorer(_fileExplorerPath.value)
+                showMessage("Eliminado: ${item.name}")
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "No se pudo eliminar")
             }
             _isMaintenanceBusy.value = false
         }

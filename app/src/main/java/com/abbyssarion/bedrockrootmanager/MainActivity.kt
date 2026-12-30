@@ -148,6 +148,11 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
     val maintenanceLogs by viewModel.maintenanceLogs.collectAsStateWithLifecycle()
     val isMaintenanceBusy by viewModel.isMaintenanceBusy.collectAsStateWithLifecycle()
     val activeMounts by viewModel.activeMounts.collectAsStateWithLifecycle()
+    val fileExplorerPath by viewModel.fileExplorerPath.collectAsStateWithLifecycle()
+    val fileExplorerItems by viewModel.fileExplorerItems.collectAsStateWithLifecycle()
+    val fileExplorerError by viewModel.fileExplorerError.collectAsStateWithLifecycle()
+    val fileExplorerLoading by viewModel.fileExplorerLoading.collectAsStateWithLifecycle()
+    val editingFile by viewModel.editingFile.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = OpsColors.Background,
@@ -224,6 +229,7 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
                 )
 
                 MainTab.MAINTENANCE -> MaintenanceScreen(
+                    serverState = serverState,
                     backups = backups,
                     dailyBackupEnabled = dailyBackupEnabled,
                     backupRetentionCount = backupRetentionCount,
@@ -231,6 +237,22 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
                     maintenanceLogs = maintenanceLogs,
                     isBusy = isMaintenanceBusy,
                     activeMounts = activeMounts,
+                    fileExplorerPath = fileExplorerPath,
+                    fileExplorerItems = fileExplorerItems,
+                    fileExplorerError = fileExplorerError,
+                    fileExplorerLoading = fileExplorerLoading,
+                    editingFile = editingFile,
+                    onImportWorld = viewModel::importWorldFromUri,
+                    onRefreshFileExplorer = { viewModel.refreshFileExplorer() },
+                    onOpenFileExplorerDir = viewModel::openFileExplorerDir,
+                    onNavigateUpFileExplorer = viewModel::navigateUpFileExplorer,
+                    onOpenTextFile = viewModel::openTextFileForEditing,
+                    onUpdateEditingFileContent = viewModel::updateEditingFileContent,
+                    onSaveEditingFile = viewModel::saveEditingFile,
+                    onDismissEditingFile = viewModel::dismissEditingFile,
+                    onUploadFileToCurrentDir = viewModel::uploadFileToCurrentDir,
+                    onRenameServerFile = viewModel::renameServerFile,
+                    onDeleteServerFile = viewModel::deleteServerFile,
                     onRunManualBackup = viewModel::runManualBackup,
                     onToggleDailyBackup = viewModel::setDailyBackupEnabled,
                     onChangeRetentionCount = viewModel::setBackupRetentionCount,

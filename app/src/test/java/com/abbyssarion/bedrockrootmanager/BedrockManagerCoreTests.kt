@@ -2,10 +2,12 @@ package com.abbyssarion.bedrockrootmanager
 
 import com.abbyssarion.bedrockrootmanager.backup.BackupEntry
 import com.abbyssarion.bedrockrootmanager.backup.BackupManager
+import com.abbyssarion.bedrockrootmanager.backup.WorldImporter
 import com.abbyssarion.bedrockrootmanager.config.BedrockServerProperties
 import com.abbyssarion.bedrockrootmanager.config.ServerPropertiesManager
 import com.abbyssarion.bedrockrootmanager.core.ChrootConstants
 import com.abbyssarion.bedrockrootmanager.core.ChrootSafetyGuard
+import com.abbyssarion.bedrockrootmanager.files.ServerFileManager
 import com.abbyssarion.bedrockrootmanager.installer.BedrockDownloader
 import com.abbyssarion.bedrockrootmanager.monitor.CpuTickSnapshot
 import com.abbyssarion.bedrockrootmanager.monitor.SystemMonitor
@@ -16,6 +18,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class BedrockManagerCoreTests {
 
@@ -190,5 +197,118 @@ class BedrockManagerCoreTests {
         assertFalse(toPrune.any { it.fileName.endsWith("01.tar.gz") })
         assertTrue(toPrune.any { it.fileName.endsWith("06.tar.gz") })
         assertTrue(toPrune.any { it.fileName.endsWith("07.tar.gz") })
+    }
+
+    @Test
+    fun fileManager_sandboxAllowsOnlyInsideOptBedrock() {
+        val (relRoot, fullRoot) = ServerFileManager.resolveSandboxedPath("")
+        assertEquals("", relRoot)
+        assertEquals("/data/local/debian_bedrock/opt/bedrock", fullRoot)
+
+        val (relSub, fullSub) = ServerFileManager.resolveSandboxedPath("worlds/MiMundo/levelname.txt")
+        assertEquals("worlds/MiMundo/levelname.txt", relSub)
+        assertEquals("/data/local/debian_bedrock/opt/bedrock/worlds/MiMundo/levelname.txt", fullSub)
+
+        assertEquals("worlds", ServerFileManager.getParentRelativePath("worlds/MiMundo"))
+        assertEquals("", ServerFileManager.getParentRelativePath("worlds"))
+        assertEquals("", ServerFileManager.getParentRelativePath(""))
+
+        assertTrue(ServerFileManager.isLikelyEditableTextFile("allowlist.json"))
+        assertTrue(ServerFileManager.isLikelyEditableTextFile("permissions.json"))
+        assertTrue(ServerFileManager.isLikelyEditableTextFile("server.properties"))
+        assertTrue(ServerFileManager.isLikelyEditableTextFile("levelname.txt"))
+        assertFalse(ServerFileManager.isLikelyEditableTextFile("bedrock_server"))
+        assertFalse(ServerFileManager.isLikelyEditableTextFile("000005.ldb"))
+    }
+
+    @Test(expected = SecurityException::class)
+    fun fileManager_sandboxBlocksParentTraversal() {
+        ServerFileManager.resolveSandboxedPath("worlds/../../etc/passwd")
+    }
+
+    @Test(expected = SecurityException::class)
+    fun fileManager_sandboxBlocksAbsoluteSdcardPath() {
+        ServerFileManager.resolveSandboxedPath("/sdcard/Download")
+    }
+
+    @Test(expected = SecurityException::class)
+    fun fileManager_sandboxBlocksAbsoluteRootPath() {
+        ServerFileManager.resolveSandboxedPath("/")
+    }
+
+    @Test(expected = SecurityException::class)
+    fun fileManager_blocksInvalidEntryNameWithSlash() {
+        ServerFileManager.validateSingleEntryName("../evil.txt")
+    }
+
+    @Test
+    fun worldImporter_sanitizesNamesAndValidatesMcworldAndSubfolderZip() {
+        assertEquals("Mi_Mundo", WorldImporter.sanitizeWorldName("Mi/Mundo.mcworld"))
+        assertEquals("Supervivencia 2026", WorldImporter.sanitizeWorldName("Supervivencia 2026.zip"))
+        assertEquals("Mundo_Importado", WorldImporter.sanitizeWorldName(".../.mcworld"))
+
+        val tempDir = Files.createTempDirectory("bedrock_world_test").toFile()
+        try {
+            // Caso 1: .mcworld estándar con level.dat y db/ en la raíz
+            val zip1 = File(tempDir, "root_world.mcworld")
+            ZipOutputStream(FileOutputStream(zip1)).use { zos ->
+                zos.putNextEntry(ZipEntry("level.dat"))
+                zos.write("bedrock-level-data".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("db/CURRENT"))
+                zos.write("MANIFEST-000001".toByteArray())
+                zos.closeEntry()
+            }
+            val extract1 = File(tempDir, "extract1")
+            WorldImporter.extractZipSafely(zip1, extract1)
+            val found1 = WorldImporter.findValidBedrockWorldRoot(extract1)
+            assertNotNull(found1)
+            assertEquals(extract1.canonicalPath, found1!!.canonicalPath)
+
+            // Caso 2: .zip envuelto en una subcarpeta
+            val zip2 = File(tempDir, "wrapped_world.zip")
+            ZipOutputStream(FileOutputStream(zip2)).use { zos ->
+                zos.putNextEntry(ZipEntry("MyBackupWorld/level.dat"))
+                zos.write("bedrock-level-data".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("MyBackupWorld/db/000001.ldb"))
+                zos.write("chunk-data".toByteArray())
+                zos.closeEntry()
+            }
+            val extract2 = File(tempDir, "extract2")
+            WorldImporter.extractZipSafely(zip2, extract2)
+            val found2 = WorldImporter.findValidBedrockWorldRoot(extract2)
+            assertNotNull(found2)
+            assertEquals("MyBackupWorld", found2!!.name)
+
+            // Caso 3: .zip inválido (sin carpeta db/)
+            val zip3 = File(tempDir, "invalid.zip")
+            ZipOutputStream(FileOutputStream(zip3)).use { zos ->
+                zos.putNextEntry(ZipEntry("level.dat"))
+                zos.write("only-level-dat".toByteArray())
+                zos.closeEntry()
+            }
+            val extract3 = File(tempDir, "extract3")
+            WorldImporter.extractZipSafely(zip3, extract3)
+            assertNull(WorldImporter.findValidBedrockWorldRoot(extract3))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test(expected = SecurityException::class)
+    fun worldImporter_blocksZipSlipAttack() {
+        val tempDir = Files.createTempDirectory("bedrock_zipslip_test").toFile()
+        try {
+            val maliciousZip = File(tempDir, "evil.zip")
+            ZipOutputStream(FileOutputStream(maliciousZip)).use { zos ->
+                zos.putNextEntry(ZipEntry("../../escaped.txt"))
+                zos.write("pwned".toByteArray())
+                zos.closeEntry()
+            }
+            WorldImporter.extractZipSafely(maliciousZip, File(tempDir, "out"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }
