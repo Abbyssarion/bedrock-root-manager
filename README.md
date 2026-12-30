@@ -2,6 +2,21 @@
 
 Aplicación nativa de Android (Kotlin + Jetpack Compose) con acceso Root (`su`) diseñada para automatizar, gestionar y monitorear un servidor dedicado de **Minecraft Bedrock Vanilla (Linux x86_64)** corriendo **24/7** en el teléfono.
 
+## Why Native Root (`chroot`) vs. Termux (`proot`)? / ¿Por qué Root nativo frente a Termux?
+
+Most Android solutions rely on **Termux + `proot`**, which introduces heavy syscall translation overhead and gets killed easily by Android's battery management. **Bedrock Root Manager** runs directly on the Linux kernel via a native Kotlin/Jetpack Compose app:
+
+- **Zero `proot` Overhead (`chroot` Real):** Uses kernel-level `chroot` (`/data/local/debian_bedrock`) instead of user-space `proot`, giving `Box64` and `bedrock_server` near-native I/O and CPU performance for redstone and farms.
+- **24/7 Anti-Kill Protection (`oom_score_adj`):** Sets `-1000` OOM priority via root alongside native `WakeLock` and `WifiLock`, preventing Android's Low Memory Killer (LMK) from terminating the server in the background.
+- **No Termux or Web-Panel Bloat:** Everything is managed from a lightweight native Android UI (live `tmux` console, graphical `server.properties` editor, thermal/RAM monitor, and `Playit.gg` tunnel)—no Node.js, Python web servers, or terminal typing required.
+- **Safe World Backups (`save hold` / `save resume`):** Pauses world writes via console before archiving from outside the `chroot`, preventing map corruption.
+
+### Ventajas frente a métodos tradicionales en Termux (Español)
+
+- **Rendimiento real sin capa `proot`:** Al usar `chroot` con acceso Root (`su -mm`), el servidor oficial de Minecraft Bedrock (x86_64) emulado con `Box64` evita la penalización de velocidad de `proot`, reduciendo el lag en granjas y generación de chunks.
+- **Estabilidad 24/7 contra cierres de Android:** Ajusta la prioridad del kernel (`oom_score_adj = -1000`) y mantiene activos `WakeLock` y `WifiLock` desde un servicio nativo para que el sistema no cierre el servidor al apagar la pantalla.
+- **Todo gráfico y automatizado:** Configura Debian ARM64, Box64, Playit.gg y la última versión oficial de Bedrock paso a paso sin escribir comandos en terminal.
+
 ## Arquitectura y Guardrails de Seguridad
 
 - **Entorno aislado fijo:** `chroot` Debian Bookworm ARM64 mínimo estrictamente en `/data/local/debian_bedrock`.
