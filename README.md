@@ -19,6 +19,12 @@ Most Android solutions rely on **Termux + `proot`**, which introduces heavy sysc
 - **No Termux or Web-Panel Bloat:** Everything is managed from a lightweight native Android UI (live `tmux` console, graphical `server.properties` editor, thermal/RAM monitor, and `Playit.gg` tunnel)—no Node.js, Python web servers, or terminal typing required.
 - **Safe World Backups (`save hold` / `save resume`):** Pauses world writes via console before archiving from outside the `chroot`, preventing map corruption.
 
+### Requirements
+
+- **Architecture:** **64-bit ARM (`arm64-v8a` / `aarch64`) ONLY.** 32-bit devices (`armeabi-v7a` / `armv7`) are **not supported** because `Box64` and the official `x86_64` Bedrock Dedicated Server require a 64-bit kernel and OS.
+- **Root Access:** Rooted Android device (`Magisk`, `KernelSU`, or `APatch`) with `su` binary available.
+- **Storage:** At least ~1 GB of free space in `/data` for Debian Bookworm ARM64, `Box64`, `Playit.gg`, and Minecraft Bedrock binaries.
+
 ### Architecture & Safety Guardrails
 
 - **Fixed Isolated Environment:** Minimal Debian Bookworm ARM64 `chroot` strictly located at `/data/local/debian_bedrock`.
@@ -69,6 +75,12 @@ La mayoría de soluciones en Android dependen de **Termux + `proot`**, lo que a�
 - **Estabilidad 24/7 contra cierres de Android (`oom_score_adj`):** Ajusta la prioridad del kernel a `-1000` en los procesos críticos y mantiene activos `WakeLock` y `WifiLock` desde un servicio nativo para que el Low Memory Killer (LMK) de Android no cierre el servidor al apagar la pantalla.
 - **Sin Termux ni paneles web pesados:** Todo se administra desde una interfaz nativa ligera en Android (consola `tmux` en vivo, editor gráfico de `server.properties`, monitor térmico/RAM y túnel `Playit.gg`), sin Node.js, servidores web en Python ni comandos manuales en terminal.
 - **Respaldos seguros (`save hold` / `save resume`):** Pausa las escrituras del mundo desde la consola antes de comprimirlo desde fuera del `chroot`, evitando corrupción del mapa.
+
+### Requisitos
+
+- **Arquitectura:** **Exclusivamente dispositivos ARM de 64 bits (`arm64-v8a` / `aarch64`).** No es compatible con sistemas de 32 bits (`armv7` / `armeabi-v7a`), ya que tanto `Box64` como el servidor oficial de Bedrock (`x86_64`) requieren un kernel y ROM de 64 bits.
+- **Acceso Root:** Teléfono rooteado (`Magisk`, `KernelSU` o `APatch`).
+- **Almacenamiento:** Al menos ~1 GB libre en almacenamiento interno (`/data`).
 
 ### Arquitectura y Guardrails de Seguridad
 
