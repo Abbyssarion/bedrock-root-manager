@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.abbyssarion.bedrockrootmanager.MainActivity
 import com.abbyssarion.bedrockrootmanager.R
+import com.abbyssarion.bedrockrootmanager.chroot.ChrootManager
 import com.abbyssarion.bedrockrootmanager.data.PreferencesManager
 import com.abbyssarion.bedrockrootmanager.server.BedrockServerController
 import com.abbyssarion.bedrockrootmanager.server.PlayitController
@@ -103,12 +104,24 @@ class BedrockForegroundService : Service() {
                     }
 
                     ACTION_AUTO_START_ON_BOOT -> {
-                        // Esperar brevemente a que terminen de montar almacenamiento y red tras reinicio
+                        // Esperar a que Magisk y /data/local estén listos tras reinicio con reintentos vía `su`
                         delay(5000L)
                         if (prefs.autoStartOnBoot && prefs.isSetupCompleted) {
-                            BedrockServerController.startServer(prefs)
-                            if (prefs.autoStartPlayit) {
-                                PlayitController.startPlayit()
+                            val chrootReady = ChrootManager.isChrootInstalledViaSu(
+                                maxAttempts = 8,
+                                retryDelayMs = 2000L,
+                                retryIfMissing = true
+                            )
+                            if (chrootReady) {
+                                BedrockServerController.startServer(prefs)
+                                if (prefs.autoStartPlayit) {
+                                    PlayitController.startPlayit()
+                                }
+                            } else {
+                                ServerRuntimeState.updateServerState(
+                                    ServerRunState.ERROR,
+                                    "No se pudo verificar el chroot tras el reinicio (Magisk/su no respondió)."
+                                )
                             }
                         } else {
                             maybeStopForegroundService()

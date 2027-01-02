@@ -1,6 +1,7 @@
 package com.abbyssarion.bedrockrootmanager.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -24,11 +25,15 @@ data class ShellResult(
 }
 
 /**
- * Capa de ejecución Root (`su`) optimizada para Magisk/KernelSU.
- * Intenta usar `su -mm` (espacio de nombres de montaje global) para que todos los montajes
- * del chroot sean visibles de forma consistente entre Activity, Service y BootReceiver.
+ * Capa de ejecución Root (`su`) optimizada para Magisk/KernelSU/APatch.
+ * Invoca siempre `"su"` directamente (nunca rutas absolutas obsoletas como `/system/xbin/su`)
+ * para evitar `error=13, Permission denied` en versiones recientes de Magisk.
+ * Tras validar `su -c id`, intenta usar `su -mm` (espacio de nombres de montaje global).
  */
 object RootShell {
+
+    // Invocación directa a "su" resolviendo vía PATH del sistema (sin rutas obsoletas)
+    private const val SU_BINARY = "su"
 
     @Volatile
     private var cachedSuCommand: List<String>? = null
@@ -70,19 +75,19 @@ object RootShell {
             cachedSuCommand?.let { return it }
 
             val hasBasicRoot = runDirectSuCheck(
-                args = listOf("su", "-c", "id"),
+                args = listOf(SU_BINARY, "-c", "id"),
                 timeoutSeconds = 30L
             )
             if (!hasBasicRoot) {
                 // No cachear en fallo para permitir reintentar si el usuario otorga Root después
-                return listOf("su")
+                return listOf(SU_BINARY)
             }
 
             val supportsMountMaster = runDirectSuCheck(
-                args = listOf("su", "-mm", "-c", "id"),
+                args = listOf(SU_BINARY, "-mm", "-c", "id"),
                 timeoutSeconds = 10L
             )
-            val resolved = if (supportsMountMaster) listOf("su", "-mm") else listOf("su")
+            val resolved = if (supportsMountMaster) listOf(SU_BINARY, "-mm") else listOf(SU_BINARY)
             cachedSuCommand = resolved
             return resolved
         }
@@ -95,6 +100,74 @@ object RootShell {
     }
 
     /**
+     * Ejecuta un comando puntual directamente mediante `su -c "<command>"` invocando `"su"` sin rutas fijas.
+     */
+    suspend fun execDirectSuCommand(command: String, timeoutMs: Long = 15_000L): ShellResult =
+        withContext(Dispatchers.IO) {
+            var process: Process? = null
+            try {
+                process = ProcessBuilder(SU_BINARY, "-c", command).start()
+
+                val stdoutBuilder = StringBuilder()
+                val stderrBuilder = StringBuilder()
+
+                val outThread = Thread {
+                    try {
+                        BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
+                            var line: String?
+                            while (reader.readLine().also { line = it } != null) {
+                                stdoutBuilder.append(line).append('\n')
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                val errThread = Thread {
+                    try {
+                        BufferedReader(InputStreamReader(process.errorStream, Charsets.UTF_8)).use { reader ->
+                            var line: String?
+                            while (reader.readLine().also { line = it } != null) {
+                                stderrBuilder.append(line).append('\n')
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+
+                outThread.start()
+                errThread.start()
+
+                val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                    outThread.join(500)
+                    errThread.join(500)
+                    return@withContext ShellResult(
+                        exitCode = 124,
+                        stdout = stdoutBuilder.toString().trimEnd(),
+                        stderr = "Tiempo de espera agotado (${timeoutMs / 1000}s)"
+                    )
+                }
+
+                outThread.join(1000)
+                errThread.join(1000)
+
+                ShellResult(
+                    exitCode = process.exitValue(),
+                    stdout = stdoutBuilder.toString().trimEnd(),
+                    stderr = stderrBuilder.toString().trimEnd()
+                )
+            } catch (e: Exception) {
+                process?.destroyForcibly()
+                ShellResult(
+                    exitCode = -1,
+                    stdout = "",
+                    stderr = "Error ejecutando su -c: ${e.message ?: e.javaClass.simpleName}"
+                )
+            }
+        }
+
+    /**
      * Comprobación inicial recomendada al abrir la app para provocar la solicitud de superusuario
      * mediante `su -c id` antes de lanzar operaciones con `su -mm`.
      */
@@ -103,9 +176,29 @@ object RootShell {
         cachedSuCommand != null
     }
 
+    /**
+     * Espera con reintentos automáticos a que Magisk/KernelSU responda a `su -c id`
+     * (especialmente útil inmediatamente después de reiniciar el teléfono).
+     */
+    suspend fun waitForRootAccess(
+        maxAttempts: Int = 5,
+        retryDelayMs: Long = 1500L
+    ): Boolean {
+        val attempts = maxAttempts.coerceAtLeast(1)
+        repeat(attempts) { attempt ->
+            if (requestInitialRootAccess()) {
+                return true
+            }
+            if (attempt < attempts - 1) {
+                delay(retryDelayMs)
+            }
+        }
+        return false
+    }
+
     suspend fun checkRootAccess(): Boolean {
-        val result = exec("id -u", timeoutMs = 15_000L)
-        return result.isSuccess && result.stdout.trim() == "0"
+        val result = execDirectSuCommand("id", timeoutMs = 15_000L)
+        return result.isSuccess && result.stdout.contains("uid=0")
     }
 
     suspend fun exec(command: String, timeoutMs: Long = 60_000L): ShellResult =
@@ -242,13 +335,15 @@ object RootShell {
 
     /**
      * Construye un comando chroot limpio aislando variables de Android (LD_PRELOAD, BOOTCLASSPATH, etc.)
-     * para evitar fallos de segmentación en binarios glibc de Debian.
+     * y anteponiendo siempre `/usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root`
+     * para evitar que herede el PATH de Android (`/system/bin`) y falle al buscar `mkdir`, `tmux`, etc.
      */
     fun buildChrootCommand(innerCommand: String): String {
         val chrootDir = ChrootConstants.CHROOT_DIR
         val quotedInner = ChrootSafetyGuard.shellQuote(innerCommand)
-        return "unset LD_PRELOAD LD_LIBRARY_PATH BOOTCLASSPATH ANDROID_ROOT ANDROID_DATA; " +
-            "chroot $chrootDir /usr/bin/env -i " +
+        return "unset LD_PRELOAD LD_LIBRARY_PATH BOOTCLASSPATH ANDROID_ROOT ANDROID_DATA ANDROID_STORAGE EXTERNAL_STORAGE; " +
+            "chroot $chrootDir /usr/bin/env " +
+            "PATH=${ChrootConstants.CHROOT_PATH_ENV} " +
             "HOME=/root " +
             "USER=root " +
             "TERM=xterm-256color " +
@@ -256,7 +351,6 @@ object RootShell {
             "LC_ALL=C.UTF-8 " +
             "DEBIAN_FRONTEND=noninteractive " +
             "TMUX_TMPDIR=/tmp " +
-            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
             "/bin/sh -c $quotedInner"
     }
 

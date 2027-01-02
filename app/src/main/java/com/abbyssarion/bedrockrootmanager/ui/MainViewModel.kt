@@ -162,8 +162,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            // Solicitud inicial con `su -c id` para disparar la ventana de Magisk/KernelSU antes de `su -mm`
-            RootShell.requestInitialRootAccess()
+            // Solicitud inicial con `su -c id` (con reintento automático si Magisk tarda tras reiniciar)
+            RootShell.waitForRootAccess(
+                maxAttempts = if (prefs.isSetupCompleted) 5 else 2,
+                retryDelayMs = 1500L
+            )
             startMetricsAndStatusPolling()
             verifyWizardInstallationState()
             loadServerProperties()
@@ -221,7 +224,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun verifyWizardInstallationState() {
         viewModelScope.launch(Dispatchers.IO) {
-            val detected = SetupWizardManager.detectInstalledSteps()
+            val detected = SetupWizardManager.detectInstalledSteps(
+                expectInstalled = prefs.isSetupCompleted
+            ) ?: return@launch // Si Magisk aún no responde, conservar estado guardado sin falsos negativos
+
             var allDone = true
             _wizardSteps.update { current ->
                 current.map { step ->
@@ -244,6 +250,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (allDone) {
                 prefs.isSetupCompleted = true
+                _showWizard.value = false
             }
         }
     }

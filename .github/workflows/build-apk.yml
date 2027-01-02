@@ -31,13 +31,13 @@ jobs:
         run: ./gradlew testDebugUnitTest assembleDebug
 
       - name: Renombrar APK Debug
-        run: cp app/build/outputs/apk/debug/app-debug.apk BedrockRootManager-v1.1.0-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk BedrockRootManager-v1.1.1-debug.apk
 
       - name: Subir APK Debug como artefacto de Actions
         uses: actions/upload-artifact@v4
         with:
           name: bedrock-root-manager-debug-apk
-          path: BedrockRootManager-v1.1.0-debug.apk
+          path: BedrockRootManager-v1.1.1-debug.apk
           retention-days: 30
 
       - name: Publicar APK directo en GitHub Releases (main)
@@ -45,12 +45,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.1.0"
-          NOTES="APK de prueba v1.1.0 compilado automáticamente con \`./gradlew testDebugUnitTest assembleDebug\`. Descarga el archivo \`.apk\` directamente desde **Assets** e instálalo en tu dispositivo Android ARM64 con Root."
+          TAG="v1.1.1"
+          NOTES="APK de prueba v1.1.1 compilado automáticamente con \`./gradlew testDebugUnitTest assembleDebug\`. Descarga el archivo \`.apk\` directamente desde **Assets** e instálalo en tu dispositivo Android ARM64 con Root."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" BedrockRootManager-v1.1.0-debug.apk --clobber
+            gh release upload "$TAG" BedrockRootManager-v1.1.1-debug.apk --clobber
           else
-            gh release create "$TAG" BedrockRootManager-v1.1.0-debug.apk \
-              --title "Bedrock Root Manager v1.1.0" \
+            gh release create "$TAG" BedrockRootManager-v1.1.1-debug.apk \
+              --title "Bedrock Root Manager v1.1.1" \
               --notes "$NOTES"
           fi

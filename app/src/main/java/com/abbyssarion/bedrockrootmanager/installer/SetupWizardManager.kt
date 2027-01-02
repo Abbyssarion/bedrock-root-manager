@@ -31,7 +31,7 @@ enum class WizardStepId(
     PLAYIT_TUNNEL(
         4,
         "Túnel (Playit.gg)",
-        "Descarga el binario oficial ARM64 de playit y verifica que sea ejecutable."
+        "Descarga el binario standalone oficial Playit.gg v0.15.26 ARM64 (sin systemd) en /usr/local/bin/playit y verifica su ejecución."
     ),
     BEDROCK_SERVER(
         5,
@@ -60,16 +60,22 @@ data class WizardStepState(
 object SetupWizardManager {
 
     /**
-     * Comprueba en el sistema real qué etapas ya están instaladas y funcionales.
+     * Comprueba en el sistema real qué etapas ya están instaladas y funcionales usando `su`.
+     * Devuelve `null` si Magisk/KernelSU aún no responde tras los reintentos, para evitar
+     * sobrescribir erróneamente un entorno ya instalado tras un reinicio.
      */
-    suspend fun detectInstalledSteps(): Map<WizardStepId, Boolean> {
-        val hasRoot = RootShell.checkRootAccess()
+    suspend fun detectInstalledSteps(expectInstalled: Boolean = false): Map<WizardStepId, Boolean>? {
+        val attempts = if (expectInstalled) 5 else 2
+        val hasRoot = RootShell.waitForRootAccess(maxAttempts = attempts, retryDelayMs = 1500L)
         if (!hasRoot) {
-            return WizardStepId.entries.associateWith { false }
+            return null
         }
+        val step2 = ChrootManager.isDebianInstalled(
+            maxAttempts = attempts,
+            retryIfMissing = expectInstalled
+        )
         val freeBytes = getDataFreeSpaceBytes()
-        val step1 = freeBytes >= ChrootConstants.MIN_FREE_SPACE_BYTES || ChrootManager.isDebianInstalled()
-        val step2 = ChrootManager.isDebianInstalled()
+        val step1 = freeBytes >= ChrootConstants.MIN_FREE_SPACE_BYTES || step2
         val step3 = step2 && ChrootManager.isBox64AndTmuxInstalled()
         val step4 = step2 && ChrootManager.isPlayitInstalled()
         val step5 = step2 && ChrootManager.isBedrockInstalled()
@@ -308,7 +314,8 @@ EOF
     }
 
     /**
-     * Etapa 4: Descarga el binario oficial ARM64 de Playit.gg y valida que sea ejecutable.
+     * Etapa 4: Descarga el binario standalone oficial v0.15.26 ARM64 de Playit.gg (sin systemd/playitd)
+     * en /usr/local/bin/playit con chmod +x y valida que sea ejecutable.
      */
     suspend fun runStep4Playit(context: Context, onLog: (String) -> Unit): Result<String> {
         val mountRes = ChrootManager.ensureMounted(onLog)
@@ -318,7 +325,7 @@ EOF
             )
         }
 
-        val downloadUrl = BedrockDownloader.resolveLatestPlayitArm64Url(onLog)
+        val downloadUrl = BedrockDownloader.resolvePlayitStandaloneArm64Url(onLog)
         val cacheBin = File(context.cacheDir, "playit-linux-aarch64")
 
         val downloadRes = BedrockDownloader.downloadFile(
@@ -330,7 +337,7 @@ EOF
         )
         if (downloadRes.isFailure) {
             return Result.failure(
-                downloadRes.exceptionOrNull() ?: IllegalStateException("Error descargando Playit.gg")
+                downloadRes.exceptionOrNull() ?: IllegalStateException("Error descargando Playit.gg v0.15.26")
             )
         }
 
@@ -339,12 +346,12 @@ EOF
             val destHost = ChrootConstants.HOST_PLAYIT_BIN
             val installCmd = """
                 set -e
-                mkdir -p ${ChrootConstants.CHROOT_DIR}/usr/local/bin
+                mkdir -p ${ChrootConstants.CHROOT_DIR}/usr/local/bin ${ChrootConstants.CHROOT_DIR}${ChrootConstants.CHROOT_PLAYIT_SECRET_DIR}
                 cp -f $quotedSrc $destHost
-                chmod 755 $destHost
+                chmod +x $destHost
             """.trimIndent()
 
-            onLog("Instalando binario en ${ChrootConstants.CHROOT_PLAYIT_BIN}...")
+            onLog("Instalando binario standalone v0.15.26 en ${ChrootConstants.CHROOT_PLAYIT_BIN} (chmod +x)...")
             val copyRes = RootShell.exec(installCmd, timeoutMs = 30_000L)
             if (!copyRes.isSuccess) {
                 return Result.failure(
@@ -355,7 +362,7 @@ EOF
             cacheBin.delete()
         }
 
-        onLog("Validando ejecución de playit dentro del chroot...")
+        onLog("Validando ejecución de playit v0.15.26 dentro del chroot...")
         val checkExec = RootShell.execChroot(
             "test -x ${ChrootConstants.CHROOT_PLAYIT_BIN} && (${ChrootConstants.CHROOT_PLAYIT_BIN} --version || ${ChrootConstants.CHROOT_PLAYIT_BIN} --help | head -n 3)",
             timeoutMs = 20_000L
@@ -366,7 +373,8 @@ EOF
             )
         }
 
-        val verLine = checkExec.combinedOutput.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Playit ARM64 OK"
+        val verLine = checkExec.combinedOutput.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+            ?: "Playit v0.15.26 ARM64 OK"
         onLog("Validación Playit OK: $verLine")
         return Result.success(verLine)
     }

@@ -24,6 +24,10 @@ object PlayitController {
         return res.isSuccess
     }
 
+    fun buildPlayitRunCommand(): String {
+        return "${ChrootConstants.CHROOT_PLAYIT_BIN} --secret_path ${ChrootConstants.CHROOT_PLAYIT_SECRET_PATH} -s"
+    }
+
     suspend fun startPlayit(): Result<Unit> {
         val mountRes = ChrootManager.ensureMounted()
         if (mountRes.isFailure) {
@@ -37,12 +41,13 @@ object PlayitController {
             return Result.success(Unit)
         }
 
+        val playitCmd = buildPlayitRunCommand()
         val cmd = """
             set -e
-            mkdir -p /root/.config/playit_gg /tmp
+            mkdir -p ${ChrootConstants.CHROOT_PLAYIT_SECRET_DIR} /tmp
             chmod 1777 /tmp
             tmux -S ${ChrootConstants.TMUX_SOCKET} new-session -d -s ${ChrootConstants.TMUX_PLAYIT_SESSION} \
-                "${ChrootConstants.CHROOT_PLAYIT_BIN}"
+                "export PATH=${ChrootConstants.CHROOT_PATH_ENV} HOME=/root; $playitCmd"
         """.trimIndent()
         val res = RootShell.execChroot(cmd, timeoutMs = 15_000L)
         if (!res.isSuccess) {

@@ -145,29 +145,11 @@ object BedrockDownloader {
             )
         }
 
-    suspend fun resolveLatestPlayitArm64Url(onLog: (String) -> Unit): String =
+    suspend fun resolvePlayitStandaloneArm64Url(onLog: (String) -> Unit): String =
         withContext(Dispatchers.IO) {
-            onLog("Consultando última versión ARM64 de Playit.gg en GitHub...")
-            try {
-                val req = Request.Builder()
-                    .url(ChrootConstants.PLAYIT_LATEST_RELEASE_API)
-                    .header("User-Agent", ChrootConstants.BROWSER_USER_AGENT)
-                    .header("Accept", "application/vnd.github+json")
-                    .build()
-                client.newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val body = resp.body?.string().orEmpty()
-                        val parsed = parsePlayitArm64UrlFromReleaseJson(body)
-                        if (!parsed.isNullOrBlank()) {
-                            onLog("Binario detectado: $parsed")
-                            return@withContext parsed
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                onLog("Aviso al consultar GitHub API (${e.message}), usando URL directa de respaldo...")
-            }
-            ChrootConstants.PLAYIT_DIRECT_FALLBACK_URL
+            val url = ChrootConstants.PLAYIT_STANDALONE_URL
+            onLog("Usando binario standalone oficial Playit.gg v0.15.26 ARM64 (sin systemd/playitd): $url")
+            url
         }
 
     /**

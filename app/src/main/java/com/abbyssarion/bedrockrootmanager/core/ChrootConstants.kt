@@ -41,6 +41,11 @@ object ChrootConstants {
 
     const val CHROOT_PLAYIT_BIN = "/usr/local/bin/playit"
     const val HOST_PLAYIT_BIN = "$CHROOT_DIR$CHROOT_PLAYIT_BIN"
+    const val CHROOT_PLAYIT_SECRET_DIR = "/root/.config/playit_gg"
+    const val CHROOT_PLAYIT_SECRET_PATH = "$CHROOT_PLAYIT_SECRET_DIR/playit.toml"
+
+    // Entorno PATH explícito para todas las ejecuciones dentro del chroot Debian
+    const val CHROOT_PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     // Carpeta de respaldos en almacenamiento externo (usada SOLO desde fuera del chroot)
     const val HOST_BACKUP_DIR = "/sdcard/Download/BedrockBackups"
@@ -64,10 +69,9 @@ object ChrootConstants {
     const val BOX64_REPO_URI =
         "https://Pi-Apps-Coders.github.io/box64-debs/debian"
 
-    const val PLAYIT_LATEST_RELEASE_API =
-        "https://api.github.com/repos/playit-cloud/playit-agent/releases/latest"
-    const val PLAYIT_DIRECT_FALLBACK_URL =
-        "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-cli-linux-aarch64"
+    // Binario standalone oficial v0.15.26 sin dependencia de systemd/playitd
+    const val PLAYIT_STANDALONE_URL =
+        "https://github.com/playit-cloud/playit-agent/releases/download/v0.15.26/playit-linux-aarch64"
 
     const val MINECRAFT_DOWNLOAD_LINKS_API =
         "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"

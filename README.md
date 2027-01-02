@@ -53,7 +53,7 @@ Most Android solutions rely on **Termux + `proot`**, which introduces heavy sysc
 
 ### Download or Build the APK
 
-- **Direct Debug APK Download (`v1.1.0`):** [`BedrockRootManager-v1.1.0-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.0-debug.apk) (also available in [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) and **GitHub Actions** artifacts).
+- **Direct Debug APK Download (`v1.1.1`):** [`BedrockRootManager-v1.1.1-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.1-debug.apk) (also available in [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) and **GitHub Actions** artifacts).
 - **Build Locally:**
   ```bash
   ./gradlew testDebugUnitTest assembleDebug
@@ -111,7 +111,7 @@ La mayoría de soluciones en Android dependen de **Termux + `proot`**, lo que a�
 
 ### Descargar o Compilar el APK
 
-- **Descarga directa del APK compilado (`v1.1.0`):** [`BedrockRootManager-v1.1.0-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.0-debug.apk) (también disponible en [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) y en los artefactos de **GitHub Actions**).
+- **Descarga directa del APK compilado (`v1.1.1`):** [`BedrockRootManager-v1.1.1-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.1-debug.apk) (también disponible en [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) y en los artefactos de **GitHub Actions**).
 - **Compilar localmente:**
   ```bash
   ./gradlew testDebugUnitTest assembleDebug

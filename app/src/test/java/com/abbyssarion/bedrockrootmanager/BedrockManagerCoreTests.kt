@@ -7,6 +7,7 @@ import com.abbyssarion.bedrockrootmanager.config.BedrockServerProperties
 import com.abbyssarion.bedrockrootmanager.config.ServerPropertiesManager
 import com.abbyssarion.bedrockrootmanager.core.ChrootConstants
 import com.abbyssarion.bedrockrootmanager.core.ChrootSafetyGuard
+import com.abbyssarion.bedrockrootmanager.core.RootShell
 import com.abbyssarion.bedrockrootmanager.files.ServerFileManager
 import com.abbyssarion.bedrockrootmanager.installer.BedrockDownloader
 import com.abbyssarion.bedrockrootmanager.monitor.CpuTickSnapshot
@@ -310,5 +311,29 @@ class BedrockManagerCoreTests {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun playit_usesStandaloneV01526AndFixedSecretPathCommand() {
+        assertEquals(
+            "https://github.com/playit-cloud/playit-agent/releases/download/v0.15.26/playit-linux-aarch64",
+            ChrootConstants.PLAYIT_STANDALONE_URL
+        )
+        assertEquals(
+            "/usr/local/bin/playit --secret_path /root/.config/playit_gg/playit.toml -s",
+            PlayitController.buildPlayitRunCommand()
+        )
+    }
+
+    @Test
+    fun rootShell_buildChrootCommandAlwaysPrependsExplicitPathAndHome() {
+        val cmd = RootShell.buildChrootCommand("tmux -V")
+        assertTrue(
+            cmd.contains(
+                "chroot /data/local/debian_bedrock /usr/bin/env " +
+                    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root"
+            )
+        )
+        assertFalse(cmd.contains("/system/xbin/su"))
     }
 }

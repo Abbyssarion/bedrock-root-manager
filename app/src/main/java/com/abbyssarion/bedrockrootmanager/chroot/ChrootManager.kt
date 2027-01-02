@@ -25,9 +25,49 @@ object ChrootManager {
         return ChrootSafetyGuard.parseActiveChrootMounts(readProcMounts())
     }
 
-    suspend fun isDebianInstalled(): Boolean {
+    /**
+     * Verifica la existencia del entorno chroot SIEMPRE mediante `su -c "[ -d /data/local/debian_bedrock/bin ]"`
+     * (nunca con File.exists() sin privilegios) con reintento automático si Magisk tarda en responder
+     * al arrancar el sistema.
+     */
+    suspend fun isChrootInstalledViaSu(
+        maxAttempts: Int = 5,
+        retryDelayMs: Long = 1500L,
+        retryIfMissing: Boolean = false
+    ): Boolean {
+        val checkCmd = "[ -d ${ChrootConstants.CHROOT_DIR}/bin ]"
+        val attempts = maxAttempts.coerceAtLeast(1)
+
+        repeat(attempts) { attempt ->
+            val rootReady = RootShell.requestInitialRootAccess()
+            if (rootReady) {
+                val res = RootShell.execDirectSuCommand(checkCmd, timeoutMs = 15_000L)
+                if (res.isSuccess) {
+                    return true
+                }
+                if (!retryIfMissing) {
+                    return false
+                }
+            }
+            if (attempt < attempts - 1) {
+                delay(retryDelayMs)
+            }
+        }
+        return false
+    }
+
+    suspend fun isDebianInstalled(
+        maxAttempts: Int = 3,
+        retryIfMissing: Boolean = false
+    ): Boolean {
+        if (!isChrootInstalledViaSu(maxAttempts = maxAttempts, retryIfMissing = retryIfMissing)) {
+            return false
+        }
         val dir = ChrootConstants.CHROOT_DIR
-        val res = RootShell.exec("test -x $dir/bin/sh && test -x $dir/usr/bin/apt")
+        val res = RootShell.execDirectSuCommand(
+            "[ -d $dir/bin ] && [ -x $dir/bin/sh ] && [ -x $dir/usr/bin/apt ]",
+            timeoutMs = 15_000L
+        )
         return res.isSuccess
     }
 
@@ -55,8 +95,7 @@ object ChrootManager {
             val chrootDir = ChrootConstants.CHROOT_DIR
             ChrootSafetyGuard.validateExactChrootDir(chrootDir)
 
-            val checkDir = RootShell.exec("test -d $chrootDir && test -x $chrootDir/bin/sh")
-            if (!checkDir.isSuccess) {
+            if (!isChrootInstalledViaSu(maxAttempts = 4, retryDelayMs = 1500L, retryIfMissing = false)) {
                 return Result.failure(
                     IllegalStateException("El entorno Debian ARM64 no está instalado en $chrootDir")
                 )

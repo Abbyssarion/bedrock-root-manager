@@ -66,7 +66,7 @@ object BedrockServerController {
             mkdir -p /tmp
             chmod 1777 /tmp
             tmux -S ${ChrootConstants.TMUX_SOCKET} new-session -d -s ${ChrootConstants.TMUX_BEDROCK_SESSION} \
-                "cd ${ChrootConstants.CHROOT_SERVER_DIR} && LD_LIBRARY_PATH=. BOX64_DYNAREC=1 BOX64_LOG=0 box64 ./bedrock_server"
+                "export PATH=${ChrootConstants.CHROOT_PATH_ENV} HOME=/root; cd ${ChrootConstants.CHROOT_SERVER_DIR} && LD_LIBRARY_PATH=. BOX64_DYNAREC=1 BOX64_LOG=0 box64 ./bedrock_server"
             tmux -S ${ChrootConstants.TMUX_SOCKET} set-option -t ${ChrootConstants.TMUX_BEDROCK_SESSION} history-limit 2500 >/dev/null 2>&1 || true
         """.trimIndent()
 
