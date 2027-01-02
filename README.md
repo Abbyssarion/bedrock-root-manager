@@ -43,7 +43,7 @@ Most Android solutions rely on **Termux + `proot`**, which introduces heavy sysc
    - Stage 3: `tmux`, `curl`, `unzip`, required libraries, and precompiled ARM64 `Box64` (`box64 --version`).
    - Stage 4: Official ARM64 `Playit.gg` binary download & execution check.
    - Stage 5: Automatic Minecraft Bedrock Dedicated Server download with browser anti-`403` headers, plus **Plan B** manual `.zip` URL fallback.
-2. **Dashboard:** Clean shutdown (`stop` via `tmux`), emergency force-kill with confirmation, real-time monitor (`/proc/meminfo`, CPU load, and `/sys/class/thermal/`), local Wi-Fi IP + port, `Playit.gg` toggle (showing claim link & public address), and auto-start on boot switch.
+2. **Dashboard:** Clean shutdown (`stop` via `tmux`), emergency force-kill with confirmation, real-time monitor (`/proc/meminfo`, CPU load, and `/sys/class/thermal/`), local Wi-Fi IP + port, `Playit.gg` toggle (showing claim link & public address), **ZeroTier One** low-latency private network (16-char Network ID, toggle, and virtual IP), and auto-start on boot switch.
 3. **Live Console:** Real-time `tmux` output viewer with auto-scroll, direct slash-free commands, and customizable quick-command chips.
 4. **Server Settings (`server.properties`):** Graphical editor for Performance, World/Gameplay, and Network settings with a **Save & Restart Server** button.
 5. **Maintenance, World Import & File Explorer:**
@@ -53,7 +53,7 @@ Most Android solutions rely on **Termux + `proot`**, which introduces heavy sysc
 
 ### Download or Build the APK
 
-- **Direct Debug APK Download (`v1.1.1`):** [`BedrockRootManager-v1.1.1-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.1-debug.apk) (also available in [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) and **GitHub Actions** artifacts).
+- **Direct Debug APK Download (`v1.2.0`):** [`BedrockRootManager-v1.2.0-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.2.0-debug.apk) (also available in [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) and **GitHub Actions** artifacts).
 - **Build Locally:**
   ```bash
   ./gradlew testDebugUnitTest assembleDebug
@@ -101,7 +101,7 @@ La mayoría de soluciones en Android dependen de **Termux + `proot`**, lo que a�
    - Etapa 3: Instalación de `tmux`, `curl`, `unzip`, librerías requeridas y `Box64` ARM64 (`box64 --version`).
    - Etapa 4: Descarga y validación del binario ARM64 oficial de `Playit.gg`.
    - Etapa 5: Descarga automática de Minecraft Bedrock Dedicated Server con cabeceras de navegador real anti-bloqueo `403`, más **Plan B** con enlace manual `.zip`.
-2. **Panel Principal:** Apagado limpio (`stop` en `tmux`), cierre forzado de emergencia con confirmación, monitor en tiempo real (`/proc/meminfo`, CPU y `/sys/class/thermal/`), IP Wi-Fi local + puerto, interruptor de `Playit.gg` (con *claim link* y dirección pública) y arranque automático.
+2. **Panel Principal:** Apagado limpio (`stop` en `tmux`), cierre forzado de emergencia con confirmación, monitor en tiempo real (`/proc/meminfo`, CPU y `/sys/class/thermal/`), IP Wi-Fi local + puerto, interruptor de `Playit.gg` (con *claim link* y dirección pública), **Red Privada ZeroTier One** de baja latencia (Network ID de 16 caracteres, interruptor e IP virtual) y arranque automático.
 3. **Consola en Vivo:** Salida de `tmux` en tiempo real con auto-scroll, comandos directos sin `/` y botones rápidos personalizables.
 4. **Ajustes (`server.properties`):** Editor visual para Rendimiento, Mundo/Juego y Red con botón **Guardar y reiniciar servidor**.
 5. **Mantenimiento, Importación de Mundos y Explorador de Archivos:**
@@ -111,7 +111,7 @@ La mayoría de soluciones en Android dependen de **Termux + `proot`**, lo que a�
 
 ### Descargar o Compilar el APK
 
-- **Descarga directa del APK compilado (`v1.1.1`):** [`BedrockRootManager-v1.1.1-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.1.1-debug.apk) (también disponible en [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) y en los artefactos de **GitHub Actions**).
+- **Descarga directa del APK compilado (`v1.2.0`):** [`BedrockRootManager-v1.2.0-debug.apk`](https://github.com/Abbyssarion/bedrock-root-manager/raw/main/apk/BedrockRootManager-v1.2.0-debug.apk) (también disponible en [**Releases**](https://github.com/Abbyssarion/bedrock-root-manager/releases) y en los artefactos de **GitHub Actions**).
 - **Compilar localmente:**
   ```bash
   ./gradlew testDebugUnitTest assembleDebug

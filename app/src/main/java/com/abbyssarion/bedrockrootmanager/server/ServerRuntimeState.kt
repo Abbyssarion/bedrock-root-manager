@@ -20,6 +20,15 @@ data class PlayitStatus(
     val lastSnippet: String = ""
 )
 
+data class ZeroTierStatus(
+    val isInstalled: Boolean = false,
+    val isRunning: Boolean = false,
+    val networkId: String = "",
+    val networkStatus: String = "Apagado",
+    val assignedIp: String? = null,
+    val nodeId: String? = null
+)
+
 data class WatchdogStatus(
     val serviceActive: Boolean = false,
     val wakeLockHeld: Boolean = false,
@@ -39,6 +48,9 @@ object ServerRuntimeState {
     private val _playitStatus = MutableStateFlow(PlayitStatus())
     val playitStatus: StateFlow<PlayitStatus> = _playitStatus.asStateFlow()
 
+    private val _zeroTierStatus = MutableStateFlow(ZeroTierStatus())
+    val zeroTierStatus: StateFlow<ZeroTierStatus> = _zeroTierStatus.asStateFlow()
+
     private val _watchdogStatus = MutableStateFlow(WatchdogStatus())
     val watchdogStatus: StateFlow<WatchdogStatus> = _watchdogStatus.asStateFlow()
 
@@ -54,6 +66,10 @@ object ServerRuntimeState {
 
     fun updatePlayitStatus(status: PlayitStatus) {
         _playitStatus.value = status
+    }
+
+    fun updateZeroTierStatus(status: ZeroTierStatus) {
+        _zeroTierStatus.value = status
     }
 
     fun updateWatchdog(transform: (WatchdogStatus) -> WatchdogStatus) {

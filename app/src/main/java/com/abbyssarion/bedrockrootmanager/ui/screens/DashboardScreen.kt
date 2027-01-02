@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,6 +60,8 @@ import com.abbyssarion.bedrockrootmanager.monitor.SystemMetrics
 import com.abbyssarion.bedrockrootmanager.server.PlayitStatus
 import com.abbyssarion.bedrockrootmanager.server.ServerRunState
 import com.abbyssarion.bedrockrootmanager.server.WatchdogStatus
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierController
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierStatus
 import com.abbyssarion.bedrockrootmanager.ui.theme.MonoTextStyle
 import com.abbyssarion.bedrockrootmanager.ui.theme.OpsColors
 
@@ -70,10 +73,14 @@ fun DashboardScreen(
     metrics: SystemMetrics,
     serverPort: Int,
     playitStatus: PlayitStatus,
+    zeroTierStatus: ZeroTierStatus,
+    zeroTierNetworkId: String,
     autoStartOnBoot: Boolean,
     onToggleServer: () -> Unit,
     onForceKillServer: () -> Unit,
     onTogglePlayit: (Boolean) -> Unit,
+    onZeroTierNetworkIdChange: (String) -> Unit,
+    onToggleZeroTier: (Boolean) -> Unit,
     onToggleAutoStart: (Boolean) -> Unit,
     onCopyText: (label: String, text: String) -> Unit
 ) {
@@ -160,7 +167,19 @@ fun DashboardScreen(
             )
         }
 
-        // 4. Arranque automático al encender
+        // 4. Red Privada ZeroTier (Baja Latencia)
+        item {
+            ZeroTierPrivateNetworkCard(
+                zeroTierStatus = zeroTierStatus,
+                networkId = zeroTierNetworkId,
+                serverPort = serverPort,
+                onNetworkIdChange = onZeroTierNetworkIdChange,
+                onToggleZeroTier = onToggleZeroTier,
+                onCopyText = onCopyText
+            )
+        }
+
+        // 5. Arranque automático al encender
         item {
             OpsCard(title = "Arranque automático (24/7)") {
                 Row(
@@ -624,6 +643,138 @@ private fun NetworkAndPlayitCard(
                         style = MonoTextStyle
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZeroTierPrivateNetworkCard(
+    zeroTierStatus: ZeroTierStatus,
+    networkId: String,
+    serverPort: Int,
+    onNetworkIdChange: (String) -> Unit,
+    onToggleZeroTier: (Boolean) -> Unit,
+    onCopyText: (String, String) -> Unit
+) {
+    val isValidId = ZeroTierController.isValidNetworkId(networkId)
+
+    OpsCard(title = "Red Privada ZeroTier (Baja Latencia)") {
+        if (!zeroTierStatus.isInstalled) {
+            Surface(
+                color = OpsColors.AmberContainer,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, OpsColors.Amber.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "ZeroTier One aún no está instalado en el chroot. Puedes instalarlo desde la pestaña Mantenimiento -> 'Instalar ZeroTier'.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OpsColors.Amber,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        OutlinedTextField(
+            value = networkId,
+            onValueChange = onNetworkIdChange,
+            label = { Text("Network ID (16 caracteres)") },
+            placeholder = { Text("ej. 8056c2e21c000001") },
+            supportingText = {
+                Text(
+                    text = "${networkId.length}/16 hex" +
+                        if (networkId.isNotEmpty() && !isValidId) " · Completa los 16 caracteres" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isValidId) OpsColors.Emerald else OpsColors.TextSecondary
+                )
+            },
+            singleLine = true,
+            textStyle = MonoTextStyle,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "Encender / Apagar ZeroTier",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = buildString {
+                        append("Estado: ${zeroTierStatus.networkStatus}")
+                        if (!zeroTierStatus.nodeId.isNullOrBlank()) {
+                            append(" · Nodo: ${zeroTierStatus.nodeId}")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        zeroTierStatus.assignedIp != null -> OpsColors.Emerald
+                        zeroTierStatus.isRunning -> OpsColors.Amber
+                        else -> OpsColors.TextSecondary
+                    }
+                )
+            }
+            Switch(
+                checked = zeroTierStatus.isRunning,
+                onCheckedChange = onToggleZeroTier
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Cuadro de IP virtual asignada con botón de copiar
+        val virtualIp = zeroTierStatus.assignedIp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (virtualIp != null) OpsColors.EmeraldContainer else OpsColors.SurfaceVariant,
+                    RoundedCornerShape(8.dp)
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "IP virtual ZeroTier (puerto $serverPort)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (virtualIp != null) OpsColors.Emerald else OpsColors.TextSecondary
+                )
+                Text(
+                    text = virtualIp ?: if (zeroTierStatus.isRunning) {
+                        "Esperando IP... (autoriza este nodo en my.zerotier.com)"
+                    } else {
+                        "Sin IP asignada (apagado)"
+                    },
+                    style = MonoTextStyle.copy(
+                        fontWeight = if (virtualIp != null) FontWeight.Bold else FontWeight.Normal
+                    ),
+                    color = if (virtualIp != null) OpsColors.TextPrimary else OpsColors.TextSecondary
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (virtualIp != null) {
+                        onCopyText("IP ZeroTier", virtualIp)
+                    }
+                },
+                enabled = virtualIp != null
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = "Copiar IP ZeroTier",
+                    tint = if (virtualIp != null) OpsColors.Emerald else OpsColors.TextSecondary
+                )
             }
         }
     }

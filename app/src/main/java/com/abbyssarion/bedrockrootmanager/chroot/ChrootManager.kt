@@ -82,6 +82,11 @@ object ChrootManager {
         return res.isSuccess
     }
 
+    suspend fun isZeroTierInstalled(): Boolean {
+        val res = RootShell.exec("test -x ${ChrootConstants.HOST_ZEROTIER_DAEMON}")
+        return res.isSuccess
+    }
+
     suspend fun isBedrockInstalled(): Boolean {
         val res = RootShell.exec("test -x ${ChrootConstants.HOST_SERVER_BINARY}")
         return res.isSuccess

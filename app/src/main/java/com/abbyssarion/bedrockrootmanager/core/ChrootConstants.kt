@@ -44,6 +44,10 @@ object ChrootConstants {
     const val CHROOT_PLAYIT_SECRET_DIR = "/root/.config/playit_gg"
     const val CHROOT_PLAYIT_SECRET_PATH = "$CHROOT_PLAYIT_SECRET_DIR/playit.toml"
 
+    const val CHROOT_ZEROTIER_DAEMON = "/usr/sbin/zerotier-one"
+    const val HOST_ZEROTIER_DAEMON = "$CHROOT_DIR$CHROOT_ZEROTIER_DAEMON"
+    const val ZEROTIER_INSTALL_SCRIPT_URL = "https://install.zerotier.com"
+
     // Entorno PATH explícito para todas las ejecuciones dentro del chroot Debian
     const val CHROOT_PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 

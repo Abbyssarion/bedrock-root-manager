@@ -6,6 +6,7 @@ import com.abbyssarion.bedrockrootmanager.chroot.ChrootManager
 import com.abbyssarion.bedrockrootmanager.core.ChrootConstants
 import com.abbyssarion.bedrockrootmanager.core.ChrootSafetyGuard
 import com.abbyssarion.bedrockrootmanager.core.RootShell
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierController
 import java.io.File
 
 enum class WizardStepId(
@@ -25,8 +26,8 @@ enum class WizardStepId(
     ),
     BOX64_AND_TMUX(
         3,
-        "Dependencias (Box64 y tmux)",
-        "Instala tmux, curl, unzip, librerías base y Box64 ARM64 precompilado; valida box64 --version."
+        "Dependencias (Box64, tmux y ZeroTier)",
+        "Instala tmux, curl, unzip, librerías base, Box64 ARM64 y ZeroTier One; valida box64 --version."
     ),
     PLAYIT_TUNNEL(
         4,
@@ -310,7 +311,16 @@ EOF
         onLog("box64 -> $boxLine")
         onLog("tmux  -> $tmuxLine")
 
-        return Result.success("$boxLine · $tmuxLine")
+        // Instalar ZeroTier One como complemento de baja latencia dentro del chroot
+        val ztRes = ZeroTierController.installZeroTier(onLog)
+        val ztSummary = if (ztRes.isSuccess) {
+            " · ZeroTier OK"
+        } else {
+            onLog("Aviso: ZeroTier no se pudo instalar ahora (${ztRes.exceptionOrNull()?.message}). Puedes instalarlo luego en Mantenimiento.")
+            ""
+        }
+
+        return Result.success("$boxLine · $tmuxLine$ztSummary")
     }
 
     /**

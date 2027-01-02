@@ -121,6 +121,8 @@ fun MaintenanceScreen(
     onDeleteBackup: (BackupEntry) -> Unit,
     onManualUrlChange: (String) -> Unit,
     onRunBedrockUpdate: () -> Unit,
+    zeroTierInstalled: Boolean,
+    onInstallZeroTier: () -> Unit,
     onOpenWizard: () -> Unit,
     onSafeUnmountChroot: () -> Unit,
     onSafeDeleteChroot: () -> Unit
@@ -865,7 +867,49 @@ fun MaintenanceScreen(
             }
         }
 
-        // 6. Entorno Chroot y Zona de Peligro
+        // 6. Red Privada ZeroTier One (Instalación en chroot)
+        item {
+            OpsCard(title = "Red Privada ZeroTier One") {
+                Text(
+                    text = if (zeroTierInstalled) {
+                        "Estado: Instalado en el chroot Debian (/usr/sbin/zerotier-one). Puedes activarlo y unirte a tu red desde el Panel Principal."
+                    } else {
+                        "Estado: No instalado. Instala ZeroTier One dentro del chroot Debian Bookworm ARM64 para jugar con baja latencia sin abrir puertos."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (zeroTierInstalled) OpsColors.Emerald else OpsColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (zeroTierInstalled) {
+                    OutlinedButton(
+                        onClick = onInstallZeroTier,
+                        enabled = !isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isBusy) "Operación en curso..." else "Reinstalar / Actualizar ZeroTier")
+                    }
+                } else {
+                    Button(
+                        onClick = onInstallZeroTier,
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OpsColors.Emerald,
+                            contentColor = Color(0xFF04220E)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBusy) "Instalando..." else "Instalar ZeroTier",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. Entorno Chroot y Zona de Peligro
         item {
             OpsCard(title = "Entorno Chroot y Zona de Peligro") {
                 Text(

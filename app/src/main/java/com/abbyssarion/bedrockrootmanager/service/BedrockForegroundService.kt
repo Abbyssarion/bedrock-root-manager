@@ -21,6 +21,7 @@ import com.abbyssarion.bedrockrootmanager.server.BedrockServerController
 import com.abbyssarion.bedrockrootmanager.server.PlayitController
 import com.abbyssarion.bedrockrootmanager.server.ServerRunState
 import com.abbyssarion.bedrockrootmanager.server.ServerRuntimeState
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,6 +104,24 @@ class BedrockForegroundService : Service() {
                         maybeStopForegroundService()
                     }
 
+                    ACTION_START_ZEROTIER -> {
+                        val nwid = prefs.zeroTierNetworkId
+                        val res = ZeroTierController.startZeroTier(nwid)
+                        if (res.isSuccess) {
+                            prefs.autoStartZeroTier = true
+                        } else {
+                            ServerRuntimeState.setBanner(
+                                res.exceptionOrNull()?.message ?: "Error iniciando ZeroTier"
+                            )
+                        }
+                    }
+
+                    ACTION_STOP_ZEROTIER -> {
+                        prefs.autoStartZeroTier = false
+                        ZeroTierController.stopZeroTier(prefs.zeroTierNetworkId)
+                        maybeStopForegroundService()
+                    }
+
                     ACTION_AUTO_START_ON_BOOT -> {
                         // Esperar a que Magisk y /data/local estén listos tras reinicio con reintentos vía `su`
                         delay(5000L)
@@ -116,6 +135,9 @@ class BedrockForegroundService : Service() {
                                 BedrockServerController.startServer(prefs)
                                 if (prefs.autoStartPlayit) {
                                     PlayitController.startPlayit()
+                                }
+                                if (prefs.autoStartZeroTier && ZeroTierController.isValidNetworkId(prefs.zeroTierNetworkId)) {
+                                    ZeroTierController.startZeroTier(prefs.zeroTierNetworkId)
                                 }
                             } else {
                                 ServerRuntimeState.updateServerState(
@@ -220,13 +242,14 @@ class BedrockForegroundService : Service() {
     private suspend fun syncRealProcessState() {
         val bedrockAlive = BedrockServerController.isBedrockSessionAlive()
         val playitStatus = PlayitController.refreshStatus()
+        val zeroTierStatus = ZeroTierController.refreshStatus(prefs.zeroTierNetworkId)
         if (bedrockAlive) {
             val pids = BedrockServerController.applyOomShield()
             ServerRuntimeState.updateWatchdog { it.copy(protectedPids = pids) }
             ServerRuntimeState.updateServerState(ServerRunState.RUNNING)
         } else {
             ServerRuntimeState.updateServerState(ServerRunState.STOPPED)
-            if (!playitStatus.isRunning && !prefs.serverDesiredRunning) {
+            if (!playitStatus.isRunning && !zeroTierStatus.isRunning && !prefs.serverDesiredRunning) {
                 maybeStopForegroundService()
             }
         }
@@ -235,6 +258,7 @@ class BedrockForegroundService : Service() {
     private suspend fun runWatchdogTick() {
         val bedrockAlive = BedrockServerController.isBedrockSessionAlive()
         val playitStatus = PlayitController.refreshStatus()
+        val zeroTierStatus = ZeroTierController.refreshStatus(prefs.zeroTierNetworkId)
 
         if (bedrockAlive) {
             val pids = BedrockServerController.applyOomShield()
@@ -285,7 +309,7 @@ class BedrockForegroundService : Service() {
                 }
             } else {
                 ServerRuntimeState.updateServerState(ServerRunState.STOPPED)
-                if (!playitStatus.isRunning) {
+                if (!playitStatus.isRunning && !zeroTierStatus.isRunning) {
                     maybeStopForegroundService()
                 }
             }
@@ -297,7 +321,8 @@ class BedrockForegroundService : Service() {
     private suspend fun maybeStopForegroundService() {
         val bedrockAlive = BedrockServerController.isBedrockSessionAlive()
         val playitAlive = PlayitController.isPlayitRunning()
-        if (!bedrockAlive && !playitAlive && !prefs.serverDesiredRunning) {
+        val zeroTierAlive = ZeroTierController.isZeroTierRunning()
+        if (!bedrockAlive && !playitAlive && !zeroTierAlive && !prefs.serverDesiredRunning) {
             releaseLocks()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -307,12 +332,16 @@ class BedrockForegroundService : Service() {
     private fun refreshNotification() {
         val state = ServerRuntimeState.serverState.value
         val playit = ServerRuntimeState.playitStatus.value
+        val zt = ServerRuntimeState.zeroTierStatus.value
         val wd = ServerRuntimeState.watchdogStatus.value
 
         val text = buildString {
             append("Servidor: ${state.label}")
             if (playit.isRunning) {
                 append(" · Playit: Activo")
+            }
+            if (zt.isRunning) {
+                append(" · ZeroTier: ${zt.assignedIp ?: "Activo"}")
             }
             if (wd.protectedPids.isNotEmpty()) {
                 append(" · OOM -1000 (${wd.protectedPids.size})")
@@ -382,6 +411,8 @@ class BedrockForegroundService : Service() {
         const val ACTION_RESTART_SERVER = "com.abbyssarion.bedrockrootmanager.RESTART_SERVER"
         const val ACTION_START_PLAYIT = "com.abbyssarion.bedrockrootmanager.START_PLAYIT"
         const val ACTION_STOP_PLAYIT = "com.abbyssarion.bedrockrootmanager.STOP_PLAYIT"
+        const val ACTION_START_ZEROTIER = "com.abbyssarion.bedrockrootmanager.START_ZEROTIER"
+        const val ACTION_STOP_ZEROTIER = "com.abbyssarion.bedrockrootmanager.STOP_ZEROTIER"
         const val ACTION_AUTO_START_ON_BOOT = "com.abbyssarion.bedrockrootmanager.AUTO_START_ON_BOOT"
         const val ACTION_SYNC_STATE = "com.abbyssarion.bedrockrootmanager.SYNC_STATE"
 

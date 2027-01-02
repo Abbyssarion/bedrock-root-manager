@@ -24,6 +24,14 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_START_PLAYIT, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_START_PLAYIT, value).apply()
 
+    var autoStartZeroTier: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_START_ZEROTIER, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_START_ZEROTIER, value).apply()
+
+    var zeroTierNetworkId: String
+        get() = prefs.getString(KEY_ZEROTIER_NETWORK_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ZEROTIER_NETWORK_ID, value.trim().lowercase()).apply()
+
     var dailyBackupEnabled: Boolean
         get() = prefs.getBoolean(KEY_DAILY_BACKUP, false)
         set(value) = prefs.edit().putBoolean(KEY_DAILY_BACKUP, value).apply()
@@ -84,6 +92,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_AUTO_START_BOOT = "auto_start_boot"
         private const val KEY_AUTO_START_PLAYIT = "auto_start_playit"
+        private const val KEY_AUTO_START_ZEROTIER = "auto_start_zerotier"
+        private const val KEY_ZEROTIER_NETWORK_ID = "zerotier_network_id"
         private const val KEY_DAILY_BACKUP = "daily_backup"
         private const val KEY_BACKUP_RETENTION = "backup_retention"
         private const val KEY_MANUAL_BEDROCK_URL = "manual_bedrock_url"

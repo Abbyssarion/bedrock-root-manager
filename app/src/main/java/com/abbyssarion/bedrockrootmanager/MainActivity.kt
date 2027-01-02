@@ -134,6 +134,8 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
     val watchdogStatus by viewModel.watchdogStatus.collectAsStateWithLifecycle()
     val metrics by viewModel.metrics.collectAsStateWithLifecycle()
     val playitStatus by viewModel.playitStatus.collectAsStateWithLifecycle()
+    val zeroTierStatus by viewModel.zeroTierStatus.collectAsStateWithLifecycle()
+    val zeroTierNetworkId by viewModel.zeroTierNetworkId.collectAsStateWithLifecycle()
     val autoStartOnBoot by viewModel.autoStartOnBoot.collectAsStateWithLifecycle()
     val consoleOutput by viewModel.consoleOutput.collectAsStateWithLifecycle()
     val quickCommands by viewModel.quickCommands.collectAsStateWithLifecycle()
@@ -199,10 +201,14 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
                     metrics = metrics,
                     serverPort = properties.serverPort,
                     playitStatus = playitStatus,
+                    zeroTierStatus = zeroTierStatus,
+                    zeroTierNetworkId = zeroTierNetworkId,
                     autoStartOnBoot = autoStartOnBoot,
                     onToggleServer = viewModel::toggleServerStartStop,
                     onForceKillServer = viewModel::forceKillServer,
                     onTogglePlayit = viewModel::togglePlayit,
+                    onZeroTierNetworkIdChange = viewModel::updateZeroTierNetworkId,
+                    onToggleZeroTier = viewModel::toggleZeroTier,
                     onToggleAutoStart = viewModel::setAutoStartOnBoot,
                     onCopyText = copyToClipboard
                 )
@@ -259,6 +265,8 @@ private fun BedrockManagerRootContent(viewModel: MainViewModel) {
                     onDeleteBackup = viewModel::deleteBackup,
                     onManualUrlChange = viewModel::updateManualBedrockUrl,
                     onRunBedrockUpdate = viewModel::runBedrockUpdate,
+                    zeroTierInstalled = zeroTierStatus.isInstalled,
+                    onInstallZeroTier = viewModel::installZeroTier,
                     onOpenWizard = viewModel::openWizard,
                     onSafeUnmountChroot = viewModel::safeUnmountChroot,
                     onSafeDeleteChroot = viewModel::safeDeleteChrootAndResetWizard

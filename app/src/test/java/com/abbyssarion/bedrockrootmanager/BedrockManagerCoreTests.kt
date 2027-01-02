@@ -13,6 +13,7 @@ import com.abbyssarion.bedrockrootmanager.installer.BedrockDownloader
 import com.abbyssarion.bedrockrootmanager.monitor.CpuTickSnapshot
 import com.abbyssarion.bedrockrootmanager.monitor.SystemMonitor
 import com.abbyssarion.bedrockrootmanager.server.PlayitController
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -335,5 +336,33 @@ class BedrockManagerCoreTests {
             )
         )
         assertFalse(cmd.contains("/system/xbin/su"))
+    }
+
+    @Test
+    fun zeroTier_validatesNetworkIdAndParsesListNetworksOutput() {
+        assertTrue(ZeroTierController.isValidNetworkId("8056c2e21c000001"))
+        assertTrue(ZeroTierController.isValidNetworkId("ABCDEF0123456789"))
+        assertFalse(ZeroTierController.isValidNetworkId("8056c2e21c00000")) // 15 chars
+        assertFalse(ZeroTierController.isValidNetworkId("8056c2e21c00000g")) // non-hex
+        assertEquals("8056c2e21c000001", ZeroTierController.sanitizeNetworkId(" 8056-C2E2-1C00-0001 "))
+
+        val listOk = """
+            200 listnetworks <nwid> <name> <mac> <status> <type> <dev> <ZT assigned ips>
+            200 listnetworks 8056c2e21c000001 Mi Red Privada 6a:12:34:56:78:9a OK PRIVATE zt0 10.147.20.42/24,fd80::1/40
+        """.trimIndent()
+        val parsedOk = ZeroTierController.parseListNetworksOutput(listOk, "8056c2e21c000001")
+        assertEquals("8056c2e21c000001", parsedOk.networkId)
+        assertEquals("10.147.20.42", parsedOk.assignedIp)
+        assertEquals("Conectado (OK)", parsedOk.status)
+
+        val listDenied = """
+            200 listnetworks <nwid> <name> <mac> <status> <type> <dev> <ZT assigned ips>
+            200 listnetworks 8056c2e21c000001  6a:12:34:56:78:9a ACCESS_DENIED PRIVATE zt0 -
+        """.trimIndent()
+        val parsedDenied = ZeroTierController.parseListNetworksOutput(listDenied, "8056c2e21c000001")
+        assertNull(parsedDenied.assignedIp)
+        assertTrue(parsedDenied.status.contains("ACCESS_DENIED"))
+
+        assertEquals("a1b2c3d4e5", ZeroTierController.parseNodeIdFromInfo("200 info a1b2c3d4e5 1.14.2 ONLINE"))
     }
 }

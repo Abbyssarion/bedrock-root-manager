@@ -205,7 +205,7 @@ object BedrockServerController {
 
     /**
      * Escudo anti-cierre OOM: ajusta /proc/<pid>/oom_score_adj a -1000 en los procesos críticos
-     * (box64, bedrock_server, tmux, playit) dentro del chroot para impedir que Android los cierre por RAM.
+     * (box64, bedrock_server, tmux, playit, zerotier-one) dentro del chroot para impedir que Android los cierre por RAM.
      */
     suspend fun applyOomShield(): List<Int> {
         val chrootDir = ChrootConstants.CHROOT_DIR
@@ -218,7 +218,7 @@ object BedrockServerController {
                         cmd=${'$'}(tr '\0' ' ' < "${'$'}p/cmdline" 2>/dev/null || true)
                         comm=${'$'}(cat "${'$'}p/comm" 2>/dev/null || true)
                         case "${'$'}cmd ${'$'}comm" in
-                            *box64*|*bedrock_server*|*tmux*|*playit*)
+                            *box64*|*bedrock_server*|*tmux*|*playit*|*zerotier-one*)
                                 if echo -1000 > "${'$'}p/oom_score_adj" 2>/dev/null; then
                                     echo "${'$'}pid"
                                 fi

@@ -28,6 +28,8 @@ import com.abbyssarion.bedrockrootmanager.server.PlayitStatus
 import com.abbyssarion.bedrockrootmanager.server.ServerRunState
 import com.abbyssarion.bedrockrootmanager.server.ServerRuntimeState
 import com.abbyssarion.bedrockrootmanager.server.WatchdogStatus
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierController
+import com.abbyssarion.bedrockrootmanager.server.ZeroTierStatus
 import com.abbyssarion.bedrockrootmanager.service.BedrockForegroundService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,11 +87,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _manualBedrockUrl = MutableStateFlow(prefs.manualBedrockUrl)
     val manualBedrockUrl: StateFlow<String> = _manualBedrockUrl.asStateFlow()
 
-    // Estado en tiempo real del servidor, Playit y Watchdog
+    // Estado en tiempo real del servidor, Playit, ZeroTier y Watchdog
     val serverState: StateFlow<ServerRunState> = ServerRuntimeState.serverState
     val playitStatus: StateFlow<PlayitStatus> = ServerRuntimeState.playitStatus
+    val zeroTierStatus: StateFlow<ZeroTierStatus> = ServerRuntimeState.zeroTierStatus
     val watchdogStatus: StateFlow<WatchdogStatus> = ServerRuntimeState.watchdogStatus
     val statusBanner: StateFlow<String> = ServerRuntimeState.statusBanner
+
+    private val _zeroTierNetworkId = MutableStateFlow(prefs.zeroTierNetworkId)
+    val zeroTierNetworkId: StateFlow<String> = _zeroTierNetworkId.asStateFlow()
 
     // Monitor de recursos
     private val _metrics = MutableStateFlow(SystemMetrics())
@@ -391,6 +397,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         showMessage(if (enable) "Iniciando túnel Playit.gg..." else "Deteniendo túnel Playit.gg...")
     }
 
+    fun updateZeroTierNetworkId(rawInput: String) {
+        val cleaned = ZeroTierController.sanitizeNetworkId(rawInput)
+        _zeroTierNetworkId.value = cleaned
+        prefs.zeroTierNetworkId = cleaned
+    }
+
+    fun toggleZeroTier(enable: Boolean) {
+        if (enable) {
+            val nwid = ZeroTierController.sanitizeNetworkId(_zeroTierNetworkId.value)
+            if (!ZeroTierController.isValidNetworkId(nwid)) {
+                showMessage("Ingresa un Network ID de ZeroTier válido (16 caracteres hexadecimales).")
+                return
+            }
+            prefs.zeroTierNetworkId = nwid
+            _zeroTierNetworkId.value = nwid
+            if (!zeroTierStatus.value.isInstalled) {
+                showMessage("ZeroTier no está instalado. Instálalo en la pestaña Mantenimiento.")
+                return
+            }
+            BedrockForegroundService.sendAction(
+                appContext,
+                BedrockForegroundService.ACTION_START_ZEROTIER
+            )
+            showMessage("Iniciando ZeroTier One y uniéndose a $nwid...")
+        } else {
+            BedrockForegroundService.sendAction(
+                appContext,
+                BedrockForegroundService.ACTION_STOP_ZEROTIER
+            )
+            showMessage("Deteniendo ZeroTier One...")
+        }
+    }
+
+    fun installZeroTier() {
+        if (_isMaintenanceBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMaintenanceBusy.value = true
+            _maintenanceLogs.value = listOf("Iniciando instalación de ZeroTier One en el chroot Debian...")
+            val res = ZeroTierController.installZeroTier(::appendMaintenanceLog)
+            ZeroTierController.refreshStatus(prefs.zeroTierNetworkId)
+            if (res.isSuccess) {
+                showMessage(res.getOrThrow())
+            } else {
+                showMessage(res.exceptionOrNull()?.message ?: "Error instalando ZeroTier")
+            }
+            _isMaintenanceBusy.value = false
+        }
+    }
+
     fun setAutoStartOnBoot(enabled: Boolean) {
         prefs.autoStartOnBoot = enabled
         _autoStartOnBoot.value = enabled
@@ -437,6 +492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         PlayitController.refreshStatus()
+        ZeroTierController.refreshStatus(prefs.zeroTierNetworkId)
     }
 
     // ==================== CONSOLA EN VIVO ====================
@@ -654,6 +710,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _wizardSteps.value = WizardStepId.entries.map { WizardStepState(id = it) }
                 ServerRuntimeState.updateServerState(ServerRunState.STOPPED, "Entorno eliminado")
                 ServerRuntimeState.updatePlayitStatus(PlayitStatus(isRunning = false))
+                ServerRuntimeState.updateZeroTierStatus(ZeroTierStatus())
                 _fileExplorerPath.value = ""
                 _fileExplorerItems.value = emptyList()
                 showMessage("Entorno eliminado de forma segura. Abriendo asistente...")
